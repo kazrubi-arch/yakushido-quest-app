@@ -1,0 +1,40 @@
+name: Monthly Photo Cleanup
+on:
+  schedule:
+    # 毎月1日15:00 UTC = 翌日0:00 JST (日本時間)
+    - cron: '0 15 1 * *'
+  workflow_dispatch: # 手動実行も可能
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call Supabase cleanup function
+        run: |
+          echo "Starting monthly photo cleanup..."
+          response=$(curl -s -w "\n%{http_code}" -X POST \
+            "${{ secrets.SUPABASE_URL }}/functions/v1/monthly-photo-cleanup" \
+            -H "Authorization: Bearer ${{ secrets.SUPABASE_ANON_KEY }}" \
+            -H "Content-Type: application/json")
+          
+          http_code=$(echo "$response" | tail -n1)
+          body=$(echo "$response" | head -n -1)
+          
+          echo "HTTP Status: $http_code"
+          echo "Response: $body"
+          
+          if [ "$http_code" -eq 200 ]; then
+            echo "✅ Photo cleanup completed successfully"
+          else
+            echo "❌ Photo cleanup failed"
+            exit 1
+          fi
+
+      - name: Notify completion
+        if: always()
+        run: |
+          if [ "${{ job.status }}" == "success" ]; then
+            echo "📸 Monthly photo cleanup completed successfully"
+          else
+            echo "⚠️ Monthly photo cleanup encountered an error"
+          fi
